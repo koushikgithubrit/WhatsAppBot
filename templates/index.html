@@ -1,0 +1,365 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>WhatsApp AI Reply Assistant</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            padding: 20px;
+        }
+        
+        .container {
+            max-width: 800px;
+            margin: 0 auto;
+            background: white;
+            border-radius: 20px;
+            box-shadow: 0 20px 60px rgba(0,0,0,0.3);
+            overflow: hidden;
+        }
+        
+        .header {
+            background: linear-gradient(135deg, #25D366 0%, #128C7E 100%);
+            color: white;
+            padding: 30px;
+            text-align: center;
+        }
+        
+        .header h1 {
+            font-size: 2em;
+            margin-bottom: 10px;
+        }
+        
+        .content {
+            padding: 30px;
+        }
+        
+        .section {
+            margin-bottom: 30px;
+        }
+        
+        .section h2 {
+            color: #333;
+            margin-bottom: 15px;
+            font-size: 1.3em;
+        }
+        
+        .input-group {
+            margin-bottom: 15px;
+        }
+        
+        label {
+            display: block;
+            margin-bottom: 5px;
+            color: #555;
+            font-weight: 500;
+        }
+        
+        input, textarea, select {
+            width: 100%;
+            padding: 12px;
+            border: 2px solid #e0e0e0;
+            border-radius: 8px;
+            font-size: 14px;
+            transition: border-color 0.3s;
+        }
+        
+        input:focus, textarea:focus, select:focus {
+            outline: none;
+            border-color: #25D366;
+        }
+        
+        textarea {
+            resize: vertical;
+            min-height: 100px;
+        }
+        
+        button {
+            background: linear-gradient(135deg, #25D366 0%, #128C7E 100%);
+            color: white;
+            border: none;
+            padding: 12px 30px;
+            border-radius: 8px;
+            font-size: 16px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: transform 0.2s, box-shadow 0.2s;
+        }
+        
+        button:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 5px 15px rgba(37, 211, 102, 0.4);
+        }
+        
+        button:active {
+            transform: translateY(0);
+        }
+        
+        .suggestions {
+            margin-top: 20px;
+        }
+        
+        .suggestion-item {
+            background: #f5f5f5;
+            padding: 15px;
+            border-radius: 8px;
+            margin-bottom: 10px;
+            border-left: 4px solid #25D366;
+            cursor: pointer;
+            transition: background 0.2s;
+        }
+        
+        .suggestion-item:hover {
+            background: #e8f5e9;
+        }
+        
+        .suggestion-item p {
+            color: #333;
+            margin-bottom: 10px;
+        }
+        
+        .suggestion-item button {
+            padding: 8px 20px;
+            font-size: 14px;
+        }
+        
+        .loading {
+            text-align: center;
+            padding: 20px;
+            color: #666;
+        }
+        
+        .error {
+            background: #ffebee;
+            color: #c62828;
+            padding: 15px;
+            border-radius: 8px;
+            margin-top: 15px;
+            border-left: 4px solid #c62828;
+        }
+        
+        .success {
+            background: #e8f5e9;
+            color: #2e7d32;
+            padding: 15px;
+            border-radius: 8px;
+            margin-top: 15px;
+            border-left: 4px solid #2e7d32;
+        }
+        
+        .translation-box {
+            background: #fff3e0;
+            padding: 15px;
+            border-radius: 8px;
+            margin-top: 15px;
+            border-left: 4px solid #ff9800;
+        }
+        
+        .translation-box strong {
+            color: #e65100;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <h1>🤖 WhatsApp AI Reply Assistant</h1>
+            <p>Get intelligent reply suggestions powered by Gemini AI</p>
+        </div>
+        
+        <div class="content">
+            <!-- Message Suggestion Section -->
+            <div class="section">
+                <h2>📨 Get Reply Suggestions</h2>
+                <div class="input-group">
+                    <label for="sender">Sender Name:</label>
+                    <input type="text" id="sender" placeholder="e.g., Professor, Friend, etc.">
+                </div>
+                <div class="input-group">
+                    <label for="message">Incoming Message:</label>
+                    <textarea id="message" placeholder="Paste the message you received..."></textarea>
+                </div>
+                <button onclick="getSuggestions()">Get Suggestions</button>
+                <div id="suggestions-container"></div>
+            </div>
+            
+            <!-- Multilingual Input Section -->
+            <div class="section">
+                <h2>🌐 Type in Your Language (Hindi/Any)</h2>
+                <div class="input-group">
+                    <label for="language">Source Language:</label>
+                    <select id="language">
+                        <option value="hindi">Hindi</option>
+                        <option value="english">English</option>
+                        <option value="auto">Auto-detect</option>
+                    </select>
+                </div>
+                <div class="input-group">
+                    <label for="user-input">Your Message:</label>
+                    <textarea id="user-input" placeholder="Type your message in Hindi or any language..."></textarea>
+                </div>
+                <button onclick="translateAndSuggest()">Translate & Get Suggestions</button>
+                <div id="translation-container"></div>
+            </div>
+            
+            <!-- Send Message Section -->
+            <div class="section">
+                <h2>📤 Send Message</h2>
+                <div class="input-group">
+                    <label for="contact">Contact Name:</label>
+                    <input type="text" id="contact" placeholder="Enter contact name from WhatsApp">
+                </div>
+                <div class="input-group">
+                    <label for="reply-message">Reply Message:</label>
+                    <textarea id="reply-message" placeholder="Type or paste the message to send..."></textarea>
+                </div>
+                <button onclick="sendMessage()">Send via WhatsApp</button>
+                <div id="send-status"></div>
+            </div>
+        </div>
+    </div>
+    
+    <script>
+        async function getSuggestions() {
+            const sender = document.getElementById('sender').value;
+            const message = document.getElementById('message').value;
+            const container = document.getElementById('suggestions-container');
+            
+            if (!message) {
+                container.innerHTML = '<div class="error">Please enter a message</div>';
+                return;
+            }
+            
+            container.innerHTML = '<div class="loading">Generating suggestions...</div>';
+            
+            try {
+                const response = await fetch('/api/suggestions', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                    },
+                    body: JSON.stringify({ message, sender })
+                });
+                
+                const data = await response.json();
+                
+                if (response.ok) {
+                    let html = '<div class="suggestions">';
+                    data.suggestions.forEach((suggestion, index) => {
+                        html += `
+                            <div class="suggestion-item">
+                                <p><strong>Suggestion ${index + 1}:</strong> ${suggestion}</p>
+                                <button onclick="useSuggestion('${suggestion.replace(/'/g, "\\'")}')">Use This</button>
+                            </div>
+                        `;
+                    });
+                    html += '</div>';
+                    container.innerHTML = html;
+                } else {
+                    container.innerHTML = `<div class="error">Error: ${data.error}</div>`;
+                }
+            } catch (error) {
+                container.innerHTML = `<div class="error">Error: ${error.message}</div>`;
+            }
+        }
+        
+        async function translateAndSuggest() {
+            const userInput = document.getElementById('user-input').value;
+            const language = document.getElementById('language').value;
+            const container = document.getElementById('translation-container');
+            
+            if (!userInput) {
+                container.innerHTML = '<div class="error">Please enter your message</div>';
+                return;
+            }
+            
+            container.innerHTML = '<div class="loading">Translating and generating suggestions...</div>';
+            
+            try {
+                const response = await fetch('/api/translate', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                    },
+                    body: JSON.stringify({ message: userInput, language })
+                });
+                
+                const data = await response.json();
+                
+                if (response.ok) {
+                    let html = `
+                        <div class="translation-box">
+                            <strong>Original:</strong> ${data.original}<br>
+                            <strong>English Translation:</strong> ${data.translation}
+                        </div>
+                        <div class="suggestions">
+                    `;
+                    data.suggestions.forEach((suggestion, index) => {
+                        html += `
+                            <div class="suggestion-item">
+                                <p><strong>Suggestion ${index + 1}:</strong> ${suggestion}</p>
+                                <button onclick="useSuggestion('${suggestion.replace(/'/g, "\\'")}')">Use This</button>
+                            </div>
+                        `;
+                    });
+                    html += '</div>';
+                    container.innerHTML = html;
+                } else {
+                    container.innerHTML = `<div class="error">Error: ${data.error}</div>`;
+                }
+            } catch (error) {
+                container.innerHTML = `<div class="error">Error: ${error.message}</div>`;
+            }
+        }
+        
+        function useSuggestion(suggestion) {
+            document.getElementById('reply-message').value = suggestion;
+            document.getElementById('send-status').innerHTML = '<div class="success">Suggestion copied! Enter contact name and click Send.</div>';
+        }
+        
+        async function sendMessage() {
+            const contact = document.getElementById('contact').value;
+            const message = document.getElementById('reply-message').value;
+            const statusDiv = document.getElementById('send-status');
+            
+            if (!contact || !message) {
+                statusDiv.innerHTML = '<div class="error">Please enter both contact name and message</div>';
+                return;
+            }
+            
+            statusDiv.innerHTML = '<div class="loading">Sending message...</div>';
+            
+            try {
+                const response = await fetch('/api/send', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                    },
+                    body: JSON.stringify({ contact, message })
+                });
+                
+                const data = await response.json();
+                
+                if (response.ok && data.success) {
+                    statusDiv.innerHTML = '<div class="success">Message sent successfully!</div>';
+                    document.getElementById('reply-message').value = '';
+                } else {
+                    statusDiv.innerHTML = `<div class="error">Error: ${data.error || data.message}</div>`;
+                }
+            } catch (error) {
+                statusDiv.innerHTML = `<div class="error">Error: ${error.message}</div>`;
+            }
+        }
+    </script>
+</body>
+</html>
+

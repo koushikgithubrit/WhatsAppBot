@@ -11,15 +11,44 @@ import argparse
 import subprocess
 from pathlib import Path
 
-# Add parent directory to path for imports
-sys.path.insert(0, str(Path(__file__).parent.parent))
+# Get the project root directory (parent of mobile_termux)
+SCRIPT_DIR = Path(__file__).parent.absolute()
+PROJECT_ROOT = SCRIPT_DIR.parent.absolute()
+
+# Add project root to Python path (multiple ways to ensure it works)
+paths_to_add = [
+    str(PROJECT_ROOT),
+    str(SCRIPT_DIR),
+    os.getcwd(),  # Current working directory
+]
+
+for path in paths_to_add:
+    if path and path not in sys.path:
+        sys.path.insert(0, path)
 
 try:
     from services.ai_service import AIService
     from config.config import Config
-except ImportError:
-    print("❌ Error: Make sure you're in the project directory")
-    print("   Run: cd /path/to/WhatsappBot")
+except ImportError as e:
+    print("X Error importing modules!")
+    print(f"   Error: {e}")
+    print(f"   Script location: {SCRIPT_DIR}")
+    print(f"   Project root: {PROJECT_ROOT}")
+    print(f"   Current directory: {os.getcwd()}")
+    print(f"   Checking if files exist...")
+    
+    # Check if files exist
+    services_file = PROJECT_ROOT / "services" / "ai_service.py"
+    config_file = PROJECT_ROOT / "config" / "config.py"
+    
+    print(f"   services/ai_service.py: {'EXISTS' if services_file.exists() else 'NOT FOUND'}")
+    print(f"   config/config.py: {'EXISTS' if config_file.exists() else 'NOT FOUND'}")
+    
+    print("\nTry:")
+    print("   1. Make sure you're in the WhatsappBot directory")
+    print("   2. Run: cd ~/WhatsappBot")
+    print("   3. Verify files exist: ls services/ config/")
+    print("   4. Then run: python mobile_termux/mobile_bot.py --message 'test'")
     sys.exit(1)
 
 
@@ -131,7 +160,7 @@ class MobileWhatsAppBot:
             self.ai_service = AIService()
             self.notification_manager = TermuxNotificationManager()
             self.voice_manager = VoiceInputManager()
-            print("✅ Mobile WhatsApp Bot initialized!")
+            print("OK Mobile WhatsApp Bot initialized!")
         except Exception as e:
             print(f"❌ Initialization error: {e}")
             print("   Make sure GEMINI_API_KEY is set in .env file")

@@ -25,8 +25,8 @@ termux-setup-storage
 **Option A: Using Git (if you have repo)**
 ```bash
 cd ~
-git clone <your-repo-url> WhatsappBot
-cd WhatsappBot
+git clone <your-repo-url>  WhatsappBot
+cd  WhatsappBot
 ```
 
 **Option B: Manual Copy**

@@ -45,8 +45,8 @@ pkg install termux-api -y
 **Option A: Using Git (if you have the repo)**
 ```bash
 cd ~
-git clone <your-repo-url> WhatsappBot
-cd WhatsappBot
+git clone <your-repo-url>  WhatsappBot
+cd  WhatsappBot
 ```
 
 **Option B: Manual Copy**

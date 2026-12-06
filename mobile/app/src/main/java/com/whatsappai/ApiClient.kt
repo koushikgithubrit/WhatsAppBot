@@ -13,7 +13,7 @@ class ApiClient(private val context: Context) {
     
     companion object {
         private const val TAG = "ApiClient"
-        private const val BASE_URL = "http://192.168.1.100:5000/api/mobile" // Change to your backend URL
+        private val BASE_URL = "${BuildConfig.BACKEND_URL}/"
         private val JSON = "application/json; charset=utf-8".toMediaType()
     }
     
@@ -36,14 +36,14 @@ class ApiClient(private val context: Context) {
     ) {
         val requestBody = mapOf(
             "text" to text,
-            "language" to language
+            "source_language" to language
         )
         
         val json = gson.toJson(requestBody)
         val body = json.toRequestBody(JSON)
         
         val request = Request.Builder()
-            .url("$BASE_URL/translate-and-suggest")
+            .url("${BASE_URL}translate-and-suggest")
             .post(body)
             .build()
         
@@ -89,7 +89,7 @@ class ApiClient(private val context: Context) {
         val body = json.toRequestBody(JSON)
         
         val request = Request.Builder()
-            .url("$BASE_URL/suggest-reply")
+            .url("${BASE_URL}suggest-reply")
             .post(body)
             .build()
         
@@ -111,6 +111,25 @@ class ApiClient(private val context: Context) {
                     }
                 } else {
                     callback.onError("API error: ${response.code}")
+                }
+            }
+        })
+    }
+
+    fun checkBackend(callback: ApiCallback) {
+        val request = Request.Builder()
+            .url(BuildConfig.BACKEND_URL.removeSuffix("/api/mobile") + "/api/health")
+            .get()
+            .build()
+        client.newCall(request).enqueue(object : Callback {
+            override fun onFailure(call: Call, e: IOException) {
+                callback.onError(e.message ?: "Network error")
+            }
+
+            override fun onResponse(call: Call, response: Response) {
+                response.use {
+                    if (it.isSuccessful) callback.onSuccess("Backend is reachable")
+                    else callback.onError("API error: ${it.code}")
                 }
             }
         })

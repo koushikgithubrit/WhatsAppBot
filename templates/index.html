@@ -177,6 +177,17 @@
         </div>
         
         <div class="content">
+            <div class="section">
+                <h2>Polish a message</h2>
+                <p>Check wording and see professional and casual versions before you send.</p>
+                <div class="input-group">
+                    <label for="draft-message">Your English draft:</label>
+                    <textarea id="draft-message" placeholder="Write the message you want to improve..."></textarea>
+                </div>
+                <button type="button" onclick="polishMessage()">Review message</button>
+                <div id="polish-container" aria-live="polite"></div>
+            </div>
+
             <!-- Message Suggestion Section -->
             <div class="section">
                 <h2>📨 Get Reply Suggestions</h2>
@@ -222,13 +233,54 @@
                     <label for="reply-message">Reply Message:</label>
                     <textarea id="reply-message" placeholder="Type or paste the message to send..."></textarea>
                 </div>
-                <button onclick="sendMessage()">Send via WhatsApp</button>
+                <button type="button" onclick="copyDraft()">Copy draft</button>
+                <button type="button" onclick="sendMessage()">Send via WhatsApp</button>
                 <div id="send-status"></div>
             </div>
         </div>
     </div>
     
     <script>
+        function escapeHtml(value) {
+            return String(value).replace(/[&<>"']/g, character => ({
+                '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+            })[character]);
+        }
+
+        async function polishMessage() {
+            const message = document.getElementById('draft-message').value;
+            const container = document.getElementById('polish-container');
+            if (!message.trim()) {
+                container.innerHTML = '<div class="error">Please enter a message.</div>';
+                return;
+            }
+            container.innerHTML = '<div class="loading">Reviewing your wording...</div>';
+            try {
+                const response = await fetch('/api/mobile/polish-message', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ message })
+                });
+                const data = await response.json();
+                if (!response.ok) throw new Error(data.error || 'Unable to review this message.');
+                container.innerHTML = `
+                    <div class="translation-box"><strong>Wording feedback:</strong> ${escapeHtml(data.language_feedback)}</div>
+                    <div class="suggestion-item"><p><strong>Professional</strong></p><p>${escapeHtml(data.professional)}</p>
+                    <button type="button" data-copy="professional">Copy</button></div>
+                    <div class="suggestion-item"><p><strong>Casual</strong></p><p>${escapeHtml(data.casual)}</p>
+                    <button type="button" data-copy="casual">Copy</button></div>`;
+                container.querySelectorAll('[data-copy]').forEach(button => {
+                    button.addEventListener('click', async () => {
+                        const value = data[button.dataset.copy];
+                        await navigator.clipboard.writeText(value);
+                        button.textContent = 'Copied';
+                    });
+                });
+            } catch (error) {
+                container.innerHTML = `<div class="error">${escapeHtml(error.message)}</div>`;
+            }
+        }
+
         async function getSuggestions() {
             const sender = document.getElementById('sender').value;
             const message = document.getElementById('message').value;
@@ -257,18 +309,21 @@
                     data.suggestions.forEach((suggestion, index) => {
                         html += `
                             <div class="suggestion-item">
-                                <p><strong>Suggestion ${index + 1}:</strong> ${suggestion}</p>
-                                <button onclick="useSuggestion('${suggestion.replace(/'/g, "\\'")}')">Use This</button>
+                                <p><strong>Suggestion ${index + 1}:</strong> ${escapeHtml(suggestion)}</p>
+                                <button type="button" data-suggestion-index="${index}">Use This</button>
                             </div>
                         `;
                     });
                     html += '</div>';
                     container.innerHTML = html;
+                    container.querySelectorAll('[data-suggestion-index]').forEach(button => {
+                        button.addEventListener('click', () => useSuggestion(data.suggestions[Number(button.dataset.suggestionIndex)]));
+                    });
                 } else {
-                    container.innerHTML = `<div class="error">Error: ${data.error}</div>`;
+                    container.innerHTML = `<div class="error">Error: ${escapeHtml(data.error)}</div>`;
                 }
             } catch (error) {
-                container.innerHTML = `<div class="error">Error: ${error.message}</div>`;
+                container.innerHTML = `<div class="error">Error: ${escapeHtml(error.message)}</div>`;
             }
         }
         
@@ -298,32 +353,50 @@
                 if (response.ok) {
                     let html = `
                         <div class="translation-box">
-                            <strong>Original:</strong> ${data.original}<br>
-                            <strong>English Translation:</strong> ${data.translation}
+                            <strong>Original:</strong> ${escapeHtml(data.original)}<br>
+                            <strong>English Translation:</strong> ${escapeHtml(data.translation)}
                         </div>
                         <div class="suggestions">
                     `;
                     data.suggestions.forEach((suggestion, index) => {
                         html += `
                             <div class="suggestion-item">
-                                <p><strong>Suggestion ${index + 1}:</strong> ${suggestion}</p>
-                                <button onclick="useSuggestion('${suggestion.replace(/'/g, "\\'")}')">Use This</button>
+                                <p><strong>Suggestion ${index + 1}:</strong> ${escapeHtml(suggestion)}</p>
+                                <button type="button" data-suggestion-index="${index}">Use This</button>
                             </div>
                         `;
                     });
                     html += '</div>';
                     container.innerHTML = html;
+                    container.querySelectorAll('[data-suggestion-index]').forEach(button => {
+                        button.addEventListener('click', () => useSuggestion(data.suggestions[Number(button.dataset.suggestionIndex)]));
+                    });
                 } else {
-                    container.innerHTML = `<div class="error">Error: ${data.error}</div>`;
+                    container.innerHTML = `<div class="error">Error: ${escapeHtml(data.error)}</div>`;
                 }
             } catch (error) {
-                container.innerHTML = `<div class="error">Error: ${error.message}</div>`;
+                container.innerHTML = `<div class="error">Error: ${escapeHtml(error.message)}</div>`;
             }
         }
         
         function useSuggestion(suggestion) {
             document.getElementById('reply-message').value = suggestion;
-            document.getElementById('send-status').innerHTML = '<div class="success">Suggestion copied! Enter contact name and click Send.</div>';
+            document.getElementById('send-status').innerHTML = '<div class="success">Added to your reply draft. Copy it or send through a connected WhatsApp session.</div>';
+        }
+
+        async function copyDraft() {
+            const message = document.getElementById('reply-message').value;
+            const statusDiv = document.getElementById('send-status');
+            if (!message.trim()) {
+                statusDiv.innerHTML = '<div class="error">Enter a message before copying.</div>';
+                return;
+            }
+            try {
+                await navigator.clipboard.writeText(message);
+                statusDiv.innerHTML = '<div class="success">Draft copied. Paste it into WhatsApp when ready.</div>';
+            } catch (error) {
+                statusDiv.innerHTML = '<div class="error">Clipboard access failed. Select and copy the draft manually.</div>';
+            }
         }
         
         async function sendMessage() {
@@ -353,10 +426,10 @@
                     statusDiv.innerHTML = '<div class="success">Message sent successfully!</div>';
                     document.getElementById('reply-message').value = '';
                 } else {
-                    statusDiv.innerHTML = `<div class="error">Error: ${data.error || data.message}</div>`;
+                    statusDiv.innerHTML = `<div class="error">Error: ${escapeHtml(data.error || data.message)}</div>`;
                 }
             } catch (error) {
-                statusDiv.innerHTML = `<div class="error">Error: ${error.message}</div>`;
+                statusDiv.innerHTML = `<div class="error">Error: ${escapeHtml(error.message)}</div>`;
             }
         }
     </script>

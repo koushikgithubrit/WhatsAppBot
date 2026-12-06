@@ -64,7 +64,7 @@ def mobile():
 def get_suggestions():
     """API endpoint to get reply suggestions for a message."""
     try:
-        data = request.json
+        data = request.get_json(silent=True) or {}
         message = data.get('message', '')
         sender = data.get('sender', '')
         context = data.get('context', '')
@@ -83,15 +83,17 @@ def get_suggestions():
             'count': len(suggestions)
         })
         
-    except Exception as e:
-        return jsonify({'error': str(e)}), 500
+    except RuntimeError as e:
+        return jsonify({'error': str(e)}), 503
+    except Exception:
+        return jsonify({'error': 'Unable to generate suggestions right now.'}), 502
 
 
 @app.route('/api/translate', methods=['POST'])
 def translate_message():
     """API endpoint to translate and suggest replies."""
     try:
-        data = request.json
+        data = request.get_json(silent=True) or {}
         user_input = data.get('message', '')
         source_language = data.get('language', 'hindi')
         
@@ -105,15 +107,17 @@ def translate_message():
         
         return jsonify(result)
         
-    except Exception as e:
-        return jsonify({'error': str(e)}), 500
+    except RuntimeError as e:
+        return jsonify({'error': str(e)}), 503
+    except Exception:
+        return jsonify({'error': 'Unable to translate this message right now.'}), 502
 
 
 @app.route('/api/send', methods=['POST'])
 def send_message():
     """API endpoint to send a WhatsApp message."""
     try:
-        data = request.json
+        data = request.get_json(silent=True) or {}
         contact = data.get('contact', '')
         message = data.get('message', '')
         
@@ -121,7 +125,9 @@ def send_message():
             return jsonify({'error': 'Contact and message are required'}), 400
         
         if not whatsapp_service:
-            return jsonify({'error': 'WhatsApp service not initialized'}), 500
+            return jsonify({
+                'error': 'WhatsApp Web is not connected. Start the app with `python app.py` and complete the WhatsApp QR login, or copy the draft and send it manually.'
+            }), 503
         
         success = whatsapp_service.send_message(contact, message)
         
@@ -139,7 +145,7 @@ def health_check():
     """Health check endpoint."""
     return jsonify({
         'status': 'healthy',
-        'ai_service': 'ready',
+        'ai_service': 'ready' if ai_service.is_ready else 'not_configured',
         'whatsapp_service': 'ready' if whatsapp_service else 'not_initialized'
     })
 

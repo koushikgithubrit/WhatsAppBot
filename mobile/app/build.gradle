@@ -15,6 +15,11 @@ android {
         versionName "1.0"
 
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
+        buildConfigField "String", "BACKEND_URL", "\"${(project.findProperty('BACKEND_URL') ?: 'http://10.0.2.2:5000')}/api/mobile\""
+    }
+
+    buildFeatures {
+        buildConfig true
     }
 
     buildTypes {

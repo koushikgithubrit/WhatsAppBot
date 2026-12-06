@@ -21,6 +21,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var enableOverlayBtn: Button
     private lateinit var testVoiceBtn: Button
     private lateinit var testApiBtn: Button
+    private lateinit var apiClient: ApiClient
     
     companion object {
         private const val REQUEST_NOTIFICATION_ACCESS = 1001
@@ -34,6 +35,7 @@ class MainActivity : AppCompatActivity() {
         setContentView(R.layout.activity_main)
         
         initializeViews()
+        apiClient = ApiClient(this)
         setupClickListeners()
         checkPermissions()
     }
@@ -86,7 +88,10 @@ class MainActivity : AppCompatActivity() {
         // Check microphone permission
         if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO)
             != android.content.pm.PackageManager.PERMISSION_GRANTED) {
-            testVoiceBtn.isEnabled = false
+            testVoiceBtn.text = "Grant microphone and try voice input"
+        } else {
+            testVoiceBtn.text = "Try voice input"
+            testVoiceBtn.isEnabled = true
         }
     }
     
@@ -154,12 +159,18 @@ class MainActivity : AppCompatActivity() {
     }
     
     private fun testBackendConnection() {
-        // Test API connection
-        Toast.makeText(this, "Testing backend connection...", Toast.LENGTH_SHORT).show()
-        
-        // This will be implemented with ApiClient
-        // For now, just show a message
-        Toast.makeText(this, "API test - implement ApiClient", Toast.LENGTH_SHORT).show()
+        testApiBtn.isEnabled = false
+        apiClient.checkBackend(object : ApiClient.ApiCallback {
+            override fun onSuccess(result: Any) = runOnUiThread {
+                testApiBtn.isEnabled = true
+                Toast.makeText(this@MainActivity, result.toString(), Toast.LENGTH_SHORT).show()
+            }
+
+            override fun onError(error: String) = runOnUiThread {
+                testApiBtn.isEnabled = true
+                Toast.makeText(this@MainActivity, error, Toast.LENGTH_LONG).show()
+            }
+        })
     }
     
     private fun isNotificationServiceEnabled(): Boolean {
@@ -210,13 +221,24 @@ class MainActivity : AppCompatActivity() {
     }
     
     private fun processVoiceInput(text: String) {
-        // Send to backend API for processing
-        Toast.makeText(this, "Processing: $text", Toast.LENGTH_LONG).show()
-        
-        // TODO: Implement API call to backend
-        // ApiClient.processVoice(text) { suggestions ->
-        //     showSuggestions(suggestions)
-        // }
+        Toast.makeText(this, "Processing your message...", Toast.LENGTH_SHORT).show()
+        apiClient.processVoice(text, "auto", object : ApiClient.ApiCallback {
+            override fun onSuccess(result: Any) = runOnUiThread {
+                val response = result as? VoiceResponse
+                val message = response?.let {
+                    "${it.translation}\n\n${it.suggestions.joinToString("\n\n")}"
+                } ?: result.toString()
+                androidx.appcompat.app.AlertDialog.Builder(this@MainActivity)
+                    .setTitle("Suggested message")
+                    .setMessage(message)
+                    .setPositiveButton("OK", null)
+                    .show()
+            }
+
+            override fun onError(error: String) = runOnUiThread {
+                Toast.makeText(this@MainActivity, error, Toast.LENGTH_LONG).show()
+            }
+        })
     }
 }
 

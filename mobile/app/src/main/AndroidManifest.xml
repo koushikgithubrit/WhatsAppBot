@@ -11,11 +11,10 @@
 
     <application
         android:allowBackup="true"
-        android:icon="@mipmap/ic_launcher"
-        android:label="@string/app_name"
-        android:roundIcon="@mipmap/ic_launcher_round"
+        android:label="WhatsApp AI Assistant"
         android:supportsRtl="true"
-        android:theme="@style/Theme.WhatsAppAI"
+        android:theme="@style/AppTheme"
+        android:usesCleartextTraffic="true"
         tools:targetApi="31">
         
         <!-- Main Activity -->
@@ -30,7 +29,7 @@
         
         <!-- Notification Listener Service -->
         <service
-            android:name=".NotificationListener"
+            android:name=".WhatsAppNotificationListener"
             android:exported="true"
             android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
             <intent-filter>

@@ -10,6 +10,7 @@ class Config:
     
     # Gemini API
     GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "")
+    GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite")
     
     # Flask Configuration
     FLASK_ENV = os.getenv("FLASK_ENV", "development")
@@ -49,6 +50,14 @@ Reply suggestions:"""
 Message: {message}
 
 Provide only the English translation, nothing else."""
+
+    MESSAGE_POLISH_PROMPT = """You are an English writing assistant. Review the user's draft and return valid JSON with these keys:
+"language_feedback": a short note about grammar, clarity, and wording that could sound unintentionally harsh or emotionally insensitive; describe likely impact without judging the writer,
+"professional": a polished professional version,
+"casual": a polished natural casual version.
+Preserve the user's intent and facts. Do not invent context. If wording is already fine, say so briefly. Return only JSON.
+
+Draft: {message}"""
 
 
 # Validate required configuration

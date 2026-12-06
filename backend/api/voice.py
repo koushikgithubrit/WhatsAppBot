@@ -1,8 +1,6 @@
 """Voice processing API endpoints for mobile app."""
 from flask import Blueprint, request, jsonify
 from services.ai_service import AIService
-import base64
-import io
 
 voice_bp = Blueprint('voice', __name__)
 ai_service = AIService()
@@ -21,7 +19,7 @@ def process_voice():
     }
     """
     try:
-        data = request.json
+        data = request.get_json(silent=True) or {}
         
         # For now, we'll accept text input (mobile app will do speech-to-text)
         # In future, can add audio processing here
@@ -50,8 +48,10 @@ def process_voice():
         
         return jsonify(result)
         
-    except Exception as e:
-        return jsonify({'error': str(e)}), 500
+    except RuntimeError as e:
+        return jsonify({'error': str(e)}), 503
+    except Exception:
+        return jsonify({'error': 'Unable to process this voice input right now.'}), 502
 
 
 @voice_bp.route('/suggest-reply', methods=['POST'])
@@ -67,7 +67,7 @@ def suggest_reply():
     }
     """
     try:
-        data = request.json
+        data = request.get_json(silent=True) or {}
         message = data.get('message', '')
         sender = data.get('sender', '')
         user_intent = data.get('user_intent', '')
@@ -97,8 +97,10 @@ def suggest_reply():
             'sender': sender
         })
         
-    except Exception as e:
-        return jsonify({'error': str(e)}), 500
+    except RuntimeError as e:
+        return jsonify({'error': str(e)}), 503
+    except Exception:
+        return jsonify({'error': 'Unable to generate reply suggestions right now.'}), 502
 
 
 @voice_bp.route('/translate-and-suggest', methods=['POST'])
@@ -113,9 +115,9 @@ def translate_and_suggest():
     }
     """
     try:
-        data = request.json
+        data = request.get_json(silent=True) or {}
         text = data.get('text', '')
-        source_language = data.get('source_language', 'hindi')
+        source_language = data.get('source_language', data.get('language', 'hindi'))
         
         if not text:
             return jsonify({'error': 'Text is required'}), 400
@@ -127,6 +129,25 @@ def translate_and_suggest():
         
         return jsonify(result)
         
-    except Exception as e:
-        return jsonify({'error': str(e)}), 500
+    except RuntimeError as e:
+        return jsonify({'error': str(e)}), 503
+    except Exception:
+        return jsonify({'error': 'Unable to translate this message right now.'}), 502
+
+
+@voice_bp.route('/polish-message', methods=['POST'])
+def polish_message():
+    """Review an English draft and return professional and casual alternatives."""
+    data = request.get_json(silent=True) or {}
+    message = data.get('message', data.get('text', ''))
+    if not isinstance(message, str) or not message.strip():
+        return jsonify({'error': 'Message is required'}), 400
+    try:
+        return jsonify(ai_service.polish_message(message))
+    except ValueError as exc:
+        return jsonify({'error': str(exc)}), 400
+    except RuntimeError as exc:
+        return jsonify({'error': str(exc)}), 503
+    except Exception:
+        return jsonify({'error': 'Unable to review this message right now'}), 502
 

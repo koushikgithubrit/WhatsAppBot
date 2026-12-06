@@ -126,15 +126,19 @@ def send_message():
         
         if not whatsapp_service:
             return jsonify({
-                'error': 'WhatsApp Web is not connected. Start the app with `python app.py` and complete the WhatsApp QR login, or copy the draft and send it manually.'
+                'error': 'WhatsApp Web could not start. Check the app terminal for a ChromeDriver startup error, then restart the app.'
             }), 503
+
+        if not whatsapp_service.is_connected():
+            return jsonify({'error': whatsapp_service.status()['message']}), 503
         
         success = whatsapp_service.send_message(contact, message)
         
         return jsonify({
             'success': success,
-            'message': 'Message sent successfully' if success else 'Failed to send message'
-        })
+            'message': 'Message sent successfully' if success else 'Failed to send message',
+            **({'error': whatsapp_service.last_error} if not success else {})
+        }), 200 if success else 502
         
     except Exception as e:
         return jsonify({'error': str(e)}), 500
@@ -146,8 +150,24 @@ def health_check():
     return jsonify({
         'status': 'healthy',
         'ai_service': 'ready' if ai_service.is_ready else 'not_configured',
-        'whatsapp_service': 'ready' if whatsapp_service else 'not_initialized'
+        'whatsapp_service': whatsapp_service.status() if whatsapp_service else {
+            'browser_open': False,
+            'connected': False,
+            'message': 'WhatsApp Web did not start. Check ChromeDriver in the app terminal.'
+        }
     })
+
+
+@app.route('/api/whatsapp/status', methods=['GET'])
+def whatsapp_status():
+    """Expose WhatsApp browser and login state to the web UI."""
+    if not whatsapp_service:
+        return jsonify({
+            'browser_open': False,
+            'connected': False,
+            'message': 'WhatsApp Web did not start. Check ChromeDriver in the app terminal.'
+        }), 503
+    return jsonify(whatsapp_service.status())
 
 
 def start_whatsapp_monitoring():
@@ -194,5 +214,7 @@ if __name__ == '__main__':
         print(f"   - WhatsApp auto-monitoring (not available - use web UI instead)")
     print(f"{'='*60}\n")
     
-    app.run(host='0.0.0.0', port=Config.PORT, debug=Config.FLASK_DEBUG)
+    # The WhatsApp WebDriver lives in a background thread and must not be
+    # initialized twice by Flask's development reloader.
+    app.run(host='0.0.0.0', port=Config.PORT, debug=Config.FLASK_DEBUG, use_reloader=False)
 

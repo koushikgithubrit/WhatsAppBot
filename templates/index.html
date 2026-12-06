@@ -235,12 +235,29 @@
                 </div>
                 <button type="button" onclick="copyDraft()">Copy draft</button>
                 <button type="button" onclick="sendMessage()">Send via WhatsApp</button>
+                <div id="whatsapp-status" class="loading" aria-live="polite">Checking WhatsApp connection...</div>
                 <div id="send-status"></div>
             </div>
         </div>
     </div>
     
     <script>
+        async function refreshWhatsAppStatus() {
+            const status = document.getElementById('whatsapp-status');
+            try {
+                const response = await fetch('/api/whatsapp/status');
+                const data = await response.json();
+                status.className = data.connected ? 'success' : 'error';
+                status.textContent = data.message;
+            } catch (error) {
+                status.className = 'error';
+                status.textContent = 'Could not check WhatsApp connection.';
+            }
+        }
+
+        refreshWhatsAppStatus();
+        setInterval(refreshWhatsAppStatus, 5000);
+
         function escapeHtml(value) {
             return String(value).replace(/[&<>"']/g, character => ({
                 '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'

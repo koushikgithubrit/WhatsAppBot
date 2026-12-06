@@ -4,9 +4,11 @@ import json
 import os
 import platform
 import subprocess
+import threading
 from typing import Callable, Optional
 from selenium import webdriver
 from selenium.webdriver.common.by import By
+from selenium.webdriver.common.keys import Keys
 from selenium.webdriver.support.ui import WebDriverWait
 from selenium.webdriver.support import expected_conditions as EC
 from selenium.webdriver.chrome.service import Service
@@ -27,6 +29,8 @@ class WhatsAppService:
                              Signature: callback(sender: str, message: str, timestamp: str)
         """
         self.driver = None
+        self._driver_lock = threading.RLock()
+        self.last_error = None
         self.message_callback = message_callback
         self.last_messages = {}  # Track last seen messages
         self.session_path = Config.WHATSAPP_SESSION_PATH
@@ -101,6 +105,14 @@ class WhatsAppService:
                 print("Installing/updating ChromeDriver...")
                 driver_path = ChromeDriverManager().install()
                 print(f"ChromeDriver path: {driver_path}")
+
+                # webdriver-manager can return the bundled notice file instead
+                # of the actual executable on Windows. Resolve the real binary.
+                if os.path.basename(driver_path).lower() != "chromedriver.exe":
+                    executable = os.path.join(os.path.dirname(driver_path), "chromedriver.exe")
+                    if os.path.isfile(executable):
+                        driver_path = executable
+                        print(f"Using ChromeDriver executable: {driver_path}")
                 
                 # Verify driver exists and is executable
                 if not os.path.exists(driver_path):
@@ -165,6 +177,35 @@ class WhatsAppService:
             print("   - Generate professional replies")
             return False
     
+    def is_connected(self) -> bool:
+        """Return whether the authenticated chat list is visible."""
+        if not self.driver:
+            return False
+        self._driver_lock.acquire()
+        try:
+            for selector in ("[data-testid='chat-list']", "#pane-side", "[aria-label='Chat list']"):
+                for element in self.driver.find_elements(By.CSS_SELECTOR, selector):
+                    if element.is_displayed():
+                        return True
+        except Exception as exc:
+            self.last_error = str(exc)
+        finally:
+            self._driver_lock.release()
+        return False
+
+    def status(self) -> dict:
+        """Return WhatsApp browser and login state for the API/UI."""
+        browser_open = self.driver is not None
+        connected = self.is_connected()
+        message = (
+            "WhatsApp is connected."
+            if connected else
+            "WhatsApp Web is open. Scan the QR code in the Chrome window to connect."
+            if browser_open else
+            "WhatsApp Web is not open. Restart the app to launch it."
+        )
+        return {"browser_open": browser_open, "connected": connected, "message": message}
+
     def monitor_messages(self, interval: int = 2):
         """
         Monitor incoming WhatsApp messages.
@@ -180,7 +221,9 @@ class WhatsAppService:
         
         while True:
             try:
-                self._check_new_messages()
+                if self.is_connected():
+                    with self._driver_lock:
+                        self._check_new_messages()
                 time.sleep(interval)
             except KeyboardInterrupt:
                 print("\nStopping message monitoring...")
@@ -242,32 +285,77 @@ class WhatsAppService:
             print("❌ WhatsApp not initialized. Cannot send message.")
             return False
         
+        self._driver_lock.acquire()
+        stage = "opening the contact search"
         try:
+            if not self.is_connected():
+                self.last_error = "WhatsApp Web is open but not connected. Scan the QR code in the Chrome window, then try again."
+                return False
+
             # Search for contact
-            search_box = WebDriverWait(self.driver, 10).until(
-                EC.presence_of_element_located((By.CSS_SELECTOR, "[data-testid='chat-list-search']"))
-            )
-            search_box.clear()
+            search_input_selectors = [
+                (By.CSS_SELECTOR, "[data-testid='chat-list-search-input']"),
+                (By.CSS_SELECTOR, "#side input[type='text']"),
+                (By.CSS_SELECTOR, "#side [role='textbox']"),
+                (By.XPATH, "//div[@aria-label='Search input textbox']"),
+                (By.XPATH, "//div[@title='Search or start new chat']"),
+                (By.CSS_SELECTOR, "div[role='textbox'][data-tab='3']"),
+            ]
+            try:
+                search_box = self._find_visible_element(search_input_selectors, timeout=4)
+            except Exception:
+                search_button = self._find_visible_element([
+                    (By.CSS_SELECTOR, "[data-testid='chat-list-search']"),
+                    (By.XPATH, "//*[@aria-label='Search or start new chat']"),
+                ], timeout=5)
+                search_button.click()
+                search_box = self._find_visible_element(search_input_selectors, timeout=5)
+            if (search_box.get_attribute("contenteditable") != "true"
+                    and search_box.tag_name.lower() not in ("input", "textarea")):
+                search_box.click()
+                editable_selectors = [
+                    selector for selector in search_input_selectors
+                    if "title='Search or start new chat'" not in selector[1]
+                ]
+                search_box = self._find_visible_element(editable_selectors, timeout=5)
+            search_box.click()
+            search_box.send_keys(Keys.CONTROL, "a")
+            search_box.send_keys(Keys.BACKSPACE)
             search_box.send_keys(contact)
             time.sleep(2)
             
             # Click on the contact
-            contact_elem = WebDriverWait(self.driver, 10).until(
-                EC.element_to_be_clickable((By.CSS_SELECTOR, f"[title='{contact}']"))
+            stage = "finding the contact in search results"
+            contact_locator = (By.XPATH, f"//*[@title={self._xpath_literal(contact)}]")
+            contact_elem = WebDriverWait(self.driver, 15).until(
+                lambda driver: next((element for element in driver.find_elements(*contact_locator)
+                                     if element.is_displayed() and element.is_enabled()), False)
             )
             contact_elem.click()
             time.sleep(1)
             
             # Find message input box
-            message_box = WebDriverWait(self.driver, 10).until(
-                EC.presence_of_element_located((By.CSS_SELECTOR, "[data-testid='conversation-compose-box-input']"))
-            )
+            stage = "finding the message box"
+            message_box = self._find_visible_element([
+                (By.CSS_SELECTOR, "[data-testid='conversation-compose-box-input']"),
+                (By.CSS_SELECTOR, "#main footer [contenteditable='true']"),
+                (By.CSS_SELECTOR, "#main [role='textbox'][contenteditable='true']"),
+                (By.XPATH, "//*[@aria-label='Type a message']"),
+            ], timeout=15)
             message_box.send_keys(message)
             time.sleep(0.5)
             
             # Send message
-            send_button = self.driver.find_element(By.CSS_SELECTOR, "[data-testid='send']")
-            send_button.click()
+            stage = "clicking the send button"
+            try:
+                send_button = self._find_visible_element([
+                    (By.CSS_SELECTOR, "[data-testid='send']"),
+                    (By.CSS_SELECTOR, "button[aria-label='Send']"),
+                    (By.CSS_SELECTOR, "[aria-label='Send']"),
+                ], timeout=5)
+                send_button.click()
+            except Exception:
+                message_box.send_keys(Keys.ENTER)
             
             print(f"✅ Message sent to {contact}")
             return True
@@ -275,8 +363,35 @@ class WhatsAppService:
         except Exception as e:
             print(f"❌ Error sending message: {e}")
             print("   Make sure WhatsApp Web is connected and the contact name is correct.")
+            self.last_error = f"Could not send to '{contact}' while {stage} ({type(e).__name__}). Check the contact name and try again."
             return False
+        finally:
+            self._driver_lock.release()
     
+    @staticmethod
+    def _xpath_literal(value: str) -> str:
+        """Quote arbitrary contact text safely for an XPath expression."""
+        if "'" not in value:
+            return f"'{value}'"
+        if '"' not in value:
+            return f'"{value}"'
+        parts = value.split("'")
+        return "concat(" + ', "\'", '.join(f"'{part}'" for part in parts) + ")"
+
+    def _find_visible_element(self, selectors, timeout: int = 10):
+        """Find the first visible, enabled element from several UI selectors."""
+        def find(driver):
+            for by, selector in selectors:
+                for element in driver.find_elements(by, selector):
+                    try:
+                        if element.is_displayed() and element.is_enabled():
+                            return element
+                    except Exception:
+                        continue
+            return False
+
+        return WebDriverWait(self.driver, timeout).until(find)
+
     def close(self):
         """Close the WhatsApp connection."""
         if self.driver:

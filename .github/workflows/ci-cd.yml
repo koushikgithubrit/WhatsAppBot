@@ -46,8 +46,6 @@ jobs:
       - name: Run tests
         run: |
           pytest --cov=. --cov-report=xml
-        env:
-          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
 
   build:
     name: Build Docker Image

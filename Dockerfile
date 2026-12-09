@@ -21,6 +21,9 @@ RUN wget -q -O /tmp/google-chrome.asc https://dl.google.com/linux/linux_signing_
 
 WORKDIR /app
 
+# Ensure background-thread startup errors are immediately visible in Render logs.
+ENV PYTHONUNBUFFERED=1
+
 # Copy requirements and install Python dependencies
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt

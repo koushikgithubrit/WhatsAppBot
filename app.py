@@ -209,7 +209,7 @@ if __name__ == '__main__':
     print(f"   - Translate Hindi/any language to English")
     print(f"   - Generate professional replies")
     if whatsapp_service:
-        print(f"   - WhatsApp auto-monitoring (active)")
+        print("   - WhatsApp auto-monitoring (initializing; check logs for connection status)")
     else:
         print(f"   - WhatsApp auto-monitoring (not available - use web UI instead)")
     print(f"{'='*60}\n")

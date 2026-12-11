@@ -213,7 +213,17 @@ class WhatsAppService:
             if "whatsapp business" in page_title:
                 return True
 
-            for selector in ("[data-testid='chat-list']", "#pane-side", "[aria-label='Chat list']"):
+            # WhatsApp Web currently renders the signed-in conversation list
+            # as a grid inside the sidebar; keep the older markers as fallbacks.
+            for selector in (
+                "#pane-side [role='grid']",
+                "div[role='grid']",
+                "[data-testid='chat-list']",
+                "[data-testid='chatlist']",
+                "#pane-side",
+                "[aria-label='Chat list']",
+                "[aria-label*='Chat list']",
+            ):
                 for element in self.driver.find_elements(By.CSS_SELECTOR, selector):
                     if element.is_displayed():
                         return True

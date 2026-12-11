@@ -103,6 +103,10 @@ class WhatsAppService:
             try:
                 cached_driver = self._find_cached_chromedriver()
                 if cached_driver:
+                    if os.name != "nt":
+                        # Some build caches preserve the download without its
+                        # executable bit; ChromeDriver must be executable on Linux.
+                        os.chmod(cached_driver, os.stat(cached_driver).st_mode | 0o111)
                     print(f"Using cached ChromeDriver: {cached_driver}")
                     self.driver = webdriver.Chrome(
                         service=Service(cached_driver), options=chrome_options

@@ -13,7 +13,6 @@ from selenium.webdriver.support.ui import WebDriverWait
 from selenium.webdriver.support import expected_conditions as EC
 from selenium.webdriver.chrome.service import Service
 from selenium.webdriver.chrome.options import Options
-from webdriver_manager.chrome import ChromeDriverManager
 from config.config import Config
 
 
@@ -80,7 +79,7 @@ class WhatsAppService:
                 print(f"Found Chrome at: {chrome_path}")
             
             if Config.WHATSAPP_HEADLESS:
-                chrome_options.add_argument("--headless")
+                chrome_options.add_argument("--headless=new")
                 chrome_options.add_argument("--disable-gpu")
             
             # Windows-specific options
@@ -100,28 +99,20 @@ class WhatsAppService:
             os.makedirs(user_data_dir, exist_ok=True)
             chrome_options.add_argument(f"--user-data-dir={os.path.abspath(user_data_dir)}")
             
-            # Try to install ChromeDriver with better error handling
+            # Selenium Manager resolves a driver compatible with the installed browser.
             try:
-                print("Installing/updating ChromeDriver...")
-                driver_path = ChromeDriverManager().install()
-                print(f"ChromeDriver path: {driver_path}")
-
-                # webdriver-manager can return the bundled notice file instead
-                # of the actual executable on Windows. Resolve the real binary.
-                if os.path.basename(driver_path).lower() != "chromedriver.exe":
-                    executable = os.path.join(os.path.dirname(driver_path), "chromedriver.exe")
-                    if os.path.isfile(executable):
-                        driver_path = executable
-                        print(f"Using ChromeDriver executable: {driver_path}")
-                
-                # Verify driver exists and is executable
-                if not os.path.exists(driver_path):
-                    raise FileNotFoundError(f"ChromeDriver not found at: {driver_path}")
-                
-                service = Service(driver_path)
-                self.driver = webdriver.Chrome(service=service, options=chrome_options)
+                cached_driver = self._find_cached_chromedriver()
+                if cached_driver:
+                    print(f"Using cached ChromeDriver: {cached_driver}")
+                    self.driver = webdriver.Chrome(
+                        service=Service(cached_driver), options=chrome_options
+                    )
+                else:
+                    print("Starting Chrome with Selenium Manager...")
+                    self.driver = webdriver.Chrome(options=chrome_options)
                 
             except Exception as driver_error:
+                self.last_error = f"Chrome startup failed: {driver_error}"
                 print(f"ChromeDriver error: {driver_error}")
                 print("\n💡 Troubleshooting tips:")
                 print("   1. Make sure Google Chrome is installed")
@@ -165,6 +156,7 @@ class WhatsAppService:
             
         except Exception as e:
             error_msg = str(e)
+            self.last_error = f"WhatsApp startup failed: {type(e).__name__}: {error_msg}"
             print(f"\n❌ Error initializing WhatsApp: {error_msg}")
             print("\n💡 Troubleshooting:")
             print("   1. Make sure Google Chrome is installed and up to date")
@@ -176,6 +168,34 @@ class WhatsAppService:
             print("   - Translate messages from Hindi to English")
             print("   - Generate professional replies")
             return False
+
+    @staticmethod
+    def _find_cached_chromedriver() -> Optional[str]:
+        """Find a ChromeDriver already cached by webdriver-manager."""
+        cache_root = os.path.join(os.path.expanduser("~"), ".wdm", "drivers", "chromedriver")
+        if not os.path.isdir(cache_root):
+            return None
+
+        executable_name = "chromedriver.exe" if platform.system() == "Windows" else "chromedriver"
+        candidates = []
+        for root, _, files in os.walk(cache_root):
+            if executable_name in files:
+                path = os.path.join(root, executable_name)
+                version = next(
+                    (part for part in path.replace("\\", "/").split("/")
+                     if part and part[0].isdigit()),
+                    "0",
+                )
+                candidates.append((version, path))
+
+        if not candidates:
+            return None
+
+        def version_key(candidate):
+            return tuple(int(part) for part in candidate[0].split(".") if part.isdigit())
+
+        candidates.sort(key=version_key, reverse=True)
+        return candidates[0][1]
     
     def is_connected(self) -> bool:
         """Return whether the authenticated chat list is visible."""
@@ -183,6 +203,12 @@ class WhatsAppService:
             return False
         self._driver_lock.acquire()
         try:
+            # WhatsApp Business updates the document title with unread counts,
+            # while its sidebar selectors can change between Web releases.
+            page_title = (self.driver.title or "").lower()
+            if "whatsapp business" in page_title:
+                return True
+
             for selector in ("[data-testid='chat-list']", "#pane-side", "[aria-label='Chat list']"):
                 for element in self.driver.find_elements(By.CSS_SELECTOR, selector):
                     if element.is_displayed():
@@ -202,7 +228,7 @@ class WhatsAppService:
             if connected else
             "WhatsApp Web is open. Scan the QR code in the Chrome window to connect."
             if browser_open else
-            "WhatsApp Web is not open. Restart the app to launch it."
+            self.last_error or "WhatsApp Web is not open. Restart the app to launch it."
         )
         return {"browser_open": browser_open, "connected": connected, "message": message}
 

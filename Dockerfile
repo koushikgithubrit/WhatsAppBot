@@ -34,6 +34,10 @@ COPY . .
 # Create necessary directories
 RUN mkdir -p sessions/chrome_profile
 
+# Resolve and cache a ChromeDriver matching the installed Chrome during the
+# image build, so app startup does not depend on downloading a driver at runtime.
+RUN python -c "from webdriver_manager.chrome import ChromeDriverManager; print(ChromeDriverManager().install())"
+
 # Expose port
 EXPOSE 5000
 

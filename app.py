@@ -182,11 +182,9 @@ def start_whatsapp_monitoring():
             whatsapp_service.monitor_messages(interval=2)
         else:
             print("⚠️  WhatsApp service initialization failed, but AI features are still available via web UI")
-            whatsapp_service = None
     except Exception as e:
         print(f"⚠️  WhatsApp service error: {e}")
         print("   AI features are still available via web UI at http://localhost:5000")
-        whatsapp_service = None
 
 
 if __name__ == '__main__':

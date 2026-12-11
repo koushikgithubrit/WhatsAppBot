@@ -19,7 +19,9 @@ class Config:
     
     # WhatsApp Configuration
     WHATSAPP_SESSION_PATH = os.getenv("WHATSAPP_SESSION_PATH", "./sessions")
-    WHATSAPP_HEADLESS = os.getenv("WHATSAPP_HEADLESS", "false").lower() == "true"
+    WHATSAPP_HEADLESS = os.getenv(
+        "WHATSAPP_HEADLESS", "false" if os.name == "nt" else "true"
+    ).lower() == "true"
     
     # AI Configuration
     MAX_SUGGESTIONS = int(os.getenv("MAX_SUGGESTIONS", 3))
